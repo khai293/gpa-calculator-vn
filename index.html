@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tính điểm GPA - Hệ thống Việt Nam</title>
+<meta name="description" content="Công cụ tính điểm trung bình tích lũy (GPA) theo hệ thống đại học Việt Nam: quy đổi hệ 10 sang hệ 4 và điểm chữ, tính GPA theo tín chỉ và xếp loại học lực." />
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #273449;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --primary: #6366f1;
+    --primary-hover: #4f46e5;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --warn: #f59e0b;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    background: linear-gradient(160deg, #0f172a 0%, #111c33 100%);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .container { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { text-align: center; margin-bottom: 28px; }
+  header h1 { margin: 0 0 6px; font-size: 1.9rem; }
+  header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 20px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .toolbar .left { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label.scale { font-size: 0.88rem; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  select, input {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.95rem;
+    outline: none;
+  }
+  select:focus, input:focus { border-color: var(--primary); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: .03em; }
+  td input { width: 100%; }
+  td.num input { text-align: center; }
+  .col-grade { text-align: center; font-weight: 700; }
+  .grade-pill { display: inline-block; min-width: 34px; padding: 3px 8px; border-radius: 999px; font-size: 0.85rem; }
+  .btn {
+    border: none; cursor: pointer; border-radius: 8px; padding: 9px 16px;
+    font-size: 0.92rem; font-weight: 600; color: #fff; background: var(--primary);
+    transition: background .15s ease;
+  }
+  .btn:hover { background: var(--primary-hover); }
+  .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); }
+  .btn.secondary:hover { background: #31415a; }
+  .btn.danger-ghost { background: transparent; color: var(--danger); padding: 6px 10px; font-size: 1.1rem; line-height: 1; }
+  .btn.danger-ghost:hover { background: rgba(239,68,68,.12); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .stat {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px; text-align: center;
+  }
+  .stat .value { font-size: 1.8rem; font-weight: 800; }
+  .stat .label { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+  .rank { font-weight: 800; }
+  .legend { font-size: 0.82rem; color: var(--muted); }
+  .legend table { margin-top: 6px; }
+  .legend td, .legend th { padding: 5px 8px; font-size: 0.82rem; text-transform: none; letter-spacing: 0; }
+  footer { text-align: center; color: var(--muted); font-size: 0.82rem; margin-top: 8px; }
+  footer a { color: var(--primary); }
+  .empty { text-align: center; color: var(--muted); padding: 18px; }
+  @media (max-width: 640px) {
+    th.hide-sm, td.hide-sm { display: none; }
+    header h1 { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎓 Tính điểm GPA</h1>
+    <p>Hệ thống quy đổi điểm đại học Việt Nam — hệ 10 → điểm chữ → hệ 4, tính GPA theo tín chỉ</p>
+  </header>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="left">
+        <label class="scale">
+          Thang quy đổi:
+          <select id="scaleSelect">
+            <option value="8">Hệ chi tiết 8 mức (A, B+, B, C+, C, D+, D, F)</option>
+            <option value="4">Hệ 4 mức (A, B, C, D, F — theo quy chế)</option>
+          </select>
+        </label>
+      </div>
+      <div class="left">
+        <button class="btn" id="addBtn">+ Thêm môn</button>
+        <button class="btn secondary" id="resetBtn">Xóa hết</button>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42%">Tên môn học</th>
+          <th style="width:16%">Số tín chỉ</th>
+          <th style="width:16%">Điểm (hệ 10)</th>
+          <th class="hide-sm" style="width:12%">Điểm chữ</th>
+          <th class="hide-sm" style="width:10%">Hệ 4</th>
+          <th style="width:4%"></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="emptyState" class="empty">Chưa có môn nào. Bấm "+ Thêm môn" để bắt đầu.</div>
+  </div>
+
+  <div class="card">
+    <div class="results">
+      <div class="stat">
+        <div class="value" id="gpa4" style="color: var(--primary)">--</div>
+        <div class="label">GPA (hệ 4)</div>
+      </div>
+      <div class="stat">
+        <div class="value" id="gpa10" style="color: var(--success)">--</div>
+        <div class="label">Trung bình (hệ 10)</div>
+      </div>
+      <div class="stat">
+        <div class="value" id="credits">0</div>
+        <div class="label">Tổng tín chỉ</div>
+      </div>
+      <div class="stat">
+        <div class="value rank" id="rank" style="color: var(--warn)">--</div>
+        <div class="label">Xếp loại học lực</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card legend">
+    <strong style="color: var(--text)">Bảng quy đổi & xếp loại</strong>
+    <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:8px;">
+      <div>
+        <div id="convTableWrap"></div>
+      </div>
+      <div>
+        <table>
+          <thead><tr><th>GPA hệ 4</th><th>Xếp loại</th></tr></thead>
+          <tbody>
+            <tr><td>3.60 – 4.00</td><td>Xuất sắc</td></tr>
+            <tr><td>3.20 – 3.59</td><td>Giỏi</td></tr>
+            <tr><td>2.50 – 3.19</td><td>Khá</td></tr>
+            <tr><td>2.00 – 2.49</td><td>Trung bình</td></tr>
+            <tr><td>1.00 – 1.99</td><td>Yếu</td></tr>
+            <tr><td>&lt; 1.00</td><td>Kém</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Dữ liệu được lưu tự động trên trình duyệt của bạn (localStorage). · Mã nguồn mở.
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+// Hai thang quy đổi phổ biến tại các trường đại học Việt Nam (theo Thông tư 08/2021/TT-BGDĐT
+// và biến thể chi tiết có dấu +). min là điểm hệ 10 tối thiểu để đạt mức đó.
+const SCALES = {
+  "8": [
+    { min: 8.5, letter: "A",  gpa4: 4.0, color: "#22c55e" },
+    { min: 8.0, letter: "B+", gpa4: 3.5, color: "#84cc16" },
+    { min: 7.0, letter: "B",  gpa4: 3.0, color: "#a3e635" },
+    { min: 6.5, letter: "C+", gpa4: 2.5, color: "#eab308" },
+    { min: 5.5, letter: "C",  gpa4: 2.0, color: "#f59e0b" },
+    { min: 5.0, letter: "D+", gpa4: 1.5, color: "#f97316" },
+    { min: 4.0, letter: "D",  gpa4: 1.0, color: "#fb7185" },
+    { min: 0.0, letter: "F",  gpa4: 0.0, color: "#ef4444" },
+  ],
+  "4": [
+    { min: 8.5, letter: "A", gpa4: 4.0, color: "#22c55e" },
+    { min: 7.0, letter: "B", gpa4: 3.0, color: "#a3e635" },
+    { min: 5.5, letter: "C", gpa4: 2.0, color: "#f59e0b" },
+    { min: 4.0, letter: "D", gpa4: 1.0, color: "#fb7185" },
+    { min: 0.0, letter: "F", gpa4: 0.0, color: "#ef4444" },
+  ],
+};
+
+const STORAGE_KEY = "gpa-vn-data-v1";
+let state = {
+  scale: "8",
+  rows: [],
+};
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && Array.isArray(saved.rows)) {
+      state.scale = saved.scale === "4" ? "4" : "8";
+      state.rows = saved.rows.map(r => ({
+        name: String(r.name ?? ""),
+        credits: r.credits ?? "",
+        score: r.score ?? "",
+      }));
+    }
+  } catch (e) { /* bỏ qua dữ liệu hỏng */ }
+  if (state.rows.length === 0) {
+    state.rows = [
+      { name: "Toán cao cấp", credits: 3, score: 8.5 },
+      { name: "Triết học Mác - Lênin", credits: 2, score: 7.0 },
+    ];
+  }
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+// Quy đổi điểm hệ 10 -> {letter, gpa4, color}. Trả null nếu điểm không hợp lệ.
+function convert(score10) {
+  const s = parseFloat(score10);
+  if (isNaN(s) || s < 0 || s > 10) return null;
+  const table = SCALES[state.scale];
+  for (const tier of table) {
+    if (s >= tier.min) return tier;
+  }
+  return table[table.length - 1];
+}
+
+function classify(gpa4) {
+  if (gpa4 >= 3.6) return "Xuất sắc";
+  if (gpa4 >= 3.2) return "Giỏi";
+  if (gpa4 >= 2.5) return "Khá";
+  if (gpa4 >= 2.0) return "Trung bình";
+  if (gpa4 >= 1.0) return "Yếu";
+  return "Kém";
+}
+
+const $ = (id) => document.getElementById(id);
+
+function renderRows() {
+  const tbody = $("rows");
+  tbody.innerHTML = "";
+  $("emptyState").style.display = state.rows.length ? "none" : "block";
+
+  state.rows.forEach((row, i) => {
+    const tr = document.createElement("tr");
+    const conv = convert(row.score);
+    const letter = conv ? conv.letter : "–";
+    const gpa4 = conv ? conv.gpa4.toFixed(1) : "–";
+    const color = conv ? conv.color : "var(--muted)";
+
+    tr.innerHTML = `
+      <td><input type="text" value="${escapeHtml(row.name)}" placeholder="Tên môn học" data-i="${i}" data-f="name" /></td>
+      <td class="num"><input type="number" min="0" step="1" value="${row.credits}" placeholder="0" data-i="${i}" data-f="credits" /></td>
+      <td class="num"><input type="number" min="0" max="10" step="0.1" value="${row.score}" placeholder="0-10" data-i="${i}" data-f="score" /></td>
+      <td class="hide-sm col-grade"><span class="grade-pill" style="background:${color}22; color:${color}">${letter}</span></td>
+      <td class="hide-sm col-grade" style="color:${color}">${gpa4}</td>
+      <td><button class="btn danger-ghost" title="Xóa môn" data-del="${i}">×</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function renderResults() {
+  let totalCredits = 0;
+  let sumGpa4 = 0;
+  let sumScore10 = 0;
+
+  for (const row of state.rows) {
+    const conv = convert(row.score);
+    const credits = parseFloat(row.credits);
+    if (!conv || isNaN(credits) || credits <= 0) continue;
+    totalCredits += credits;
+    sumGpa4 += conv.gpa4 * credits;
+    sumScore10 += parseFloat(row.score) * credits;
+  }
+
+  $("credits").textContent = totalCredits || 0;
+  if (totalCredits > 0) {
+    const gpa4 = sumGpa4 / totalCredits;
+    const gpa10 = sumScore10 / totalCredits;
+    $("gpa4").textContent = gpa4.toFixed(2);
+    $("gpa10").textContent = gpa10.toFixed(2);
+    $("rank").textContent = classify(gpa4);
+  } else {
+    $("gpa4").textContent = "--";
+    $("gpa10").textContent = "--";
+    $("rank").textContent = "--";
+  }
+}
+
+function renderConvTable() {
+  const table = SCALES[state.scale];
+  let html = '<table><thead><tr><th>Điểm hệ 10</th><th>Chữ</th><th>Hệ 4</th></tr></thead><tbody>';
+  for (let i = 0; i < table.length; i++) {
+    const t = table[i];
+    const upper = i === 0 ? "10" : (table[i - 1].min - 0.1).toFixed(1);
+    const range = t.min === 0 ? `&lt; ${table[i-1].min.toFixed(1)}` : `${t.min.toFixed(1)} – ${upper}`;
+    html += `<tr><td>${range}</td><td style="color:${t.color};font-weight:700">${t.letter}</td><td>${t.gpa4.toFixed(1)}</td></tr>`;
+  }
+  html += "</tbody></table>";
+  $("convTableWrap").innerHTML = html;
+}
+
+function renderAll() {
+  renderRows();
+  renderResults();
+  renderConvTable();
+  save();
+}
+
+// Sự kiện
+$("rows").addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.i === undefined) return;
+  const i = +t.dataset.i, f = t.dataset.f;
+  state.rows[i][f] = t.value;
+  renderResults();
+  save();
+});
+
+$("rows").addEventListener("click", (e) => {
+  const del = e.target.dataset.del;
+  if (del === undefined) return;
+  state.rows.splice(+del, 1);
+  renderAll();
+});
+
+$("addBtn").addEventListener("click", () => {
+  state.rows.push({ name: "", credits: "", score: "" });
+  renderAll();
+  const inputs = $("rows").querySelectorAll('input[data-f="name"]');
+  if (inputs.length) inputs[inputs.length - 1].focus();
+});
+
+$("resetBtn").addEventListener("click", () => {
+  if (confirm("Xóa toàn bộ danh sách môn học?")) {
+    state.rows = [];
+    renderAll();
+  }
+});
+
+$("scaleSelect").addEventListener("change", (e) => {
+  state.scale = e.target.value === "4" ? "4" : "8";
+  renderAll();
+});
+
+// Khởi tạo
+load();
+$("scaleSelect").value = state.scale;
+renderAll();
+</script>
+</body>
+</html>
