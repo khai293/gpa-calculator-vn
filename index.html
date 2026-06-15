@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Tính điểm GPA - Hệ thống Việt Nam</title>
-<meta name="description" content="Công cụ tính điểm trung bình tích lũy (GPA) theo hệ thống đại học Việt Nam: quy đổi hệ 10 sang hệ 4 và điểm chữ, tính GPA theo tín chỉ và xếp loại học lực." />
+<meta name="description" content="Công cụ tính điểm trung bình tích lũy (GPA) theo hệ thống đại học Việt Nam: quy đổi hệ 10 sang hệ 4 và điểm chữ, biểu đồ thống kê, GPA tích lũy và GPA mục tiêu." />
 <style>
   :root {
     --bg: #0f172a;
@@ -86,6 +86,22 @@
   footer { text-align: center; color: var(--muted); font-size: 0.82rem; margin-top: 8px; }
   footer a { color: var(--primary); }
   .empty { text-align: center; color: var(--muted); padding: 18px; }
+
+  /* Các phần thêm mới */
+  .section-title { margin: 0 0 4px; font-size: 1.15rem; }
+  .section-sub { margin: 0 0 14px; color: var(--muted); font-size: 0.85rem; }
+  .grid-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 0.82rem; color: var(--muted); }
+  .calc-result {
+    margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+    background: var(--panel-2); border: 1px solid var(--border); font-size: 0.98rem;
+  }
+  .calc-result.ok { border-color: var(--success); }
+  .calc-result.bad { border-color: var(--danger); }
+  .calc-result .big { font-size: 1.7rem; font-weight: 800; }
+  #chart { width: 100%; height: 280px; display: block; }
+  .chart-empty { color: var(--muted); text-align: center; padding: 36px 0; }
   @media (max-width: 640px) {
     th.hide-sm, td.hide-sm { display: none; }
     header h1 { font-size: 1.5rem; }
@@ -153,6 +169,56 @@
     </div>
   </div>
 
+  <!-- Biểu đồ thống kê điểm từng môn -->
+  <div class="card">
+    <h2 class="section-title">📊 Biểu đồ điểm từng môn</h2>
+    <p class="section-sub">Điểm hệ 10 của từng môn, màu theo xếp loại. Tự động cập nhật realtime khi bạn thêm/sửa dữ liệu.</p>
+    <canvas id="chart"></canvas>
+    <div class="chart-empty" id="chartEmpty">Chưa có dữ liệu để vẽ biểu đồ.</div>
+  </div>
+
+  <!-- GPA tích lũy -->
+  <div class="card">
+    <h2 class="section-title">📈 GPA tích lũy</h2>
+    <p class="section-sub">Nhập kết quả đã học, hệ thống cộng thêm học kỳ mới (các môn ở bảng trên) để ra GPA tích lũy.</p>
+    <div class="grid-inputs">
+      <div class="field">
+        <label for="cumPrevGpa">GPA hiện tại (hệ 4)</label>
+        <input type="number" id="cumPrevGpa" min="0" max="4" step="0.01" placeholder="VD: 3.20" />
+      </div>
+      <div class="field">
+        <label for="cumPrevCredits">Tổng số tín chỉ đã học</label>
+        <input type="number" id="cumPrevCredits" min="0" step="1" placeholder="VD: 60" />
+      </div>
+    </div>
+    <div class="calc-result" id="cumOut"></div>
+  </div>
+
+  <!-- GPA mục tiêu -->
+  <div class="card">
+    <h2 class="section-title">🎯 GPA mục tiêu</h2>
+    <p class="section-sub">Tính xem cần đạt GPA bao nhiêu ở học kỳ tới để chạm mục tiêu mong muốn.</p>
+    <div class="grid-inputs">
+      <div class="field">
+        <label for="tgtDesired">GPA mong muốn</label>
+        <input type="number" id="tgtDesired" min="0" max="4" step="0.01" placeholder="VD: 3.20" />
+      </div>
+      <div class="field">
+        <label for="tgtCurGpa">GPA hiện tại</label>
+        <input type="number" id="tgtCurGpa" min="0" max="4" step="0.01" placeholder="VD: 3.00" />
+      </div>
+      <div class="field">
+        <label for="tgtCurCredits">Số tín chỉ hiện tại</label>
+        <input type="number" id="tgtCurCredits" min="0" step="1" placeholder="VD: 60" />
+      </div>
+      <div class="field">
+        <label for="tgtNextCredits">Số tín chỉ học kỳ tới</label>
+        <input type="number" id="tgtNextCredits" min="1" step="1" placeholder="VD: 18" />
+      </div>
+    </div>
+    <div class="calc-result" id="tgtOut"></div>
+  </div>
+
   <div class="card legend">
     <strong style="color: var(--text)">Bảng quy đổi & xếp loại</strong>
     <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:8px;">
@@ -206,21 +272,40 @@ const SCALES = {
 };
 
 const STORAGE_KEY = "gpa-vn-data-v1";
+
+// Trạng thái ứng dụng
 let state = {
   scale: "8",
   rows: [],
+  cumulative: { prevGpa: "", prevCredits: "" },
+  target: { desired: "", curGpa: "", curCredits: "", nextCredits: "" },
 };
+
+// Kết quả học kỳ hiện tại (tính từ bảng) — dùng cho phần GPA tích lũy
+let semStats = { gpa4: null, credits: 0 };
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && Array.isArray(saved.rows)) {
-      state.scale = saved.scale === "4" ? "4" : "8";
-      state.rows = saved.rows.map(r => ({
-        name: String(r.name ?? ""),
-        credits: r.credits ?? "",
-        score: r.score ?? "",
-      }));
+    if (saved && typeof saved === "object") {
+      if (saved.scale === "4" || saved.scale === "8") state.scale = saved.scale;
+      if (Array.isArray(saved.rows)) {
+        state.rows = saved.rows.map(r => ({
+          name: String(r.name ?? ""),
+          credits: r.credits ?? "",
+          score: r.score ?? "",
+        }));
+      }
+      if (saved.cumulative) {
+        state.cumulative.prevGpa = saved.cumulative.prevGpa ?? "";
+        state.cumulative.prevCredits = saved.cumulative.prevCredits ?? "";
+      }
+      if (saved.target) {
+        state.target.desired = saved.target.desired ?? "";
+        state.target.curGpa = saved.target.curGpa ?? "";
+        state.target.curCredits = saved.target.curCredits ?? "";
+        state.target.nextCredits = saved.target.nextCredits ?? "";
+      }
     }
   } catch (e) { /* bỏ qua dữ liệu hỏng */ }
   if (state.rows.length === 0) {
@@ -257,6 +342,10 @@ function classify(gpa4) {
 
 const $ = (id) => document.getElementById(id);
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
 function renderRows() {
   const tbody = $("rows");
   tbody.innerHTML = "";
@@ -281,14 +370,23 @@ function renderRows() {
   });
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+// Cập nhật ô điểm chữ + hệ 4 của một dòng mà không vẽ lại cả bảng (giữ con trỏ khi gõ)
+function updateRowGradeCells(tr, score) {
+  if (!tr) return;
+  const conv = convert(score);
+  const letter = conv ? conv.letter : "–";
+  const gpa4 = conv ? conv.gpa4.toFixed(1) : "–";
+  const color = conv ? conv.color : "var(--muted)";
+  const cells = tr.querySelectorAll(".col-grade");
+  if (cells.length >= 2) {
+    cells[0].innerHTML = `<span class="grade-pill" style="background:${color}22; color:${color}">${letter}</span>`;
+    cells[1].style.color = color;
+    cells[1].textContent = gpa4;
+  }
 }
 
 function renderResults() {
-  let totalCredits = 0;
-  let sumGpa4 = 0;
-  let sumScore10 = 0;
+  let totalCredits = 0, sumGpa4 = 0, sumScore10 = 0;
 
   for (const row of state.rows) {
     const conv = convert(row.score);
@@ -300,17 +398,181 @@ function renderResults() {
   }
 
   $("credits").textContent = totalCredits || 0;
+  semStats.credits = totalCredits;
   if (totalCredits > 0) {
     const gpa4 = sumGpa4 / totalCredits;
-    const gpa10 = sumScore10 / totalCredits;
+    semStats.gpa4 = gpa4;
     $("gpa4").textContent = gpa4.toFixed(2);
-    $("gpa10").textContent = gpa10.toFixed(2);
+    $("gpa10").textContent = (sumScore10 / totalCredits).toFixed(2);
     $("rank").textContent = classify(gpa4);
   } else {
+    semStats.gpa4 = null;
     $("gpa4").textContent = "--";
     $("gpa10").textContent = "--";
     $("rank").textContent = "--";
   }
+}
+
+// ----- GPA tích lũy -----
+function renderCumulative() {
+  const prevGpa = parseFloat(state.cumulative.prevGpa);
+  const prevCredits = parseFloat(state.cumulative.prevCredits);
+  const out = $("cumOut");
+
+  if (isNaN(prevGpa) || isNaN(prevCredits) || prevCredits < 0) {
+    out.className = "calc-result";
+    out.innerHTML = 'Nhập <b>GPA hiện tại</b> và <b>tổng tín chỉ đã học</b> để tính.';
+    return;
+  }
+  if (semStats.gpa4 === null || semStats.credits <= 0) {
+    out.className = "calc-result";
+    out.innerHTML = 'Hãy thêm môn cho <b>học kỳ mới</b> ở bảng trên để cộng vào GPA tích lũy.';
+    return;
+  }
+  const totalCredits = prevCredits + semStats.credits;
+  const cumGpa = (prevGpa * prevCredits + semStats.gpa4 * semStats.credits) / totalCredits;
+  out.className = "calc-result ok";
+  out.innerHTML =
+    `GPA tích lũy mới: <span class="big" style="color:var(--primary)">${cumGpa.toFixed(2)}</span> ` +
+    `— Xếp loại: <b>${classify(cumGpa)}</b><br>` +
+    `<span style="color:var(--muted);font-size:.85rem">` +
+    `Tổng tín chỉ tích lũy: ${totalCredits} (đã học ${prevCredits} + học kỳ này ${semStats.credits}, ` +
+    `GPA học kỳ này ${semStats.gpa4.toFixed(2)})</span>`;
+}
+
+// ----- GPA mục tiêu -----
+function renderTarget() {
+  const t = state.target;
+  const desired = parseFloat(t.desired);
+  const curGpa = parseFloat(t.curGpa);
+  const curCredits = parseFloat(t.curCredits);
+  const nextCredits = parseFloat(t.nextCredits);
+  const out = $("tgtOut");
+
+  if ([desired, curGpa, curCredits, nextCredits].some(isNaN) || nextCredits <= 0 || curCredits < 0) {
+    out.className = "calc-result";
+    out.innerHTML = 'Nhập đủ 4 thông số (số tín chỉ học kỳ tới &gt; 0) để tính GPA cần đạt.';
+    return;
+  }
+
+  const totalCredits = curCredits + nextCredits;
+  // desired = (curGpa*curCredits + required*nextCredits) / totalCredits  =>  giải required:
+  const required = (desired * totalCredits - curGpa * curCredits) / nextCredits;
+
+  if (required > 4.0001) {
+    out.className = "calc-result bad";
+    out.innerHTML =
+      `Cần GPA <span class="big" style="color:var(--danger)">${required.toFixed(2)}</span> ở học kỳ tới ` +
+      `— <b>vượt quá 4.00</b>, không thể đạt mục tiêu ${desired.toFixed(2)} chỉ trong 1 học kỳ ${nextCredits} tín chỉ.`;
+  } else if (required <= 0) {
+    out.className = "calc-result ok";
+    out.innerHTML =
+      `Bạn gần như chắc chắn đạt mục tiêu! Cần GPA tối thiểu <span class="big" style="color:var(--success)">0.00</span> ` +
+      `ở học kỳ tới là GPA tích lũy vẫn ≥ <b>${desired.toFixed(2)}</b>.`;
+  } else {
+    out.className = "calc-result ok";
+    out.innerHTML =
+      `Cần đạt GPA <span class="big" style="color:var(--success)">${required.toFixed(2)}</span> ` +
+      `ở học kỳ tới (${nextCredits} tín chỉ) để đạt mục tiêu <b>${desired.toFixed(2)}</b>.`;
+  }
+}
+
+// ----- Biểu đồ cột bằng Canvas -----
+function roundRect(ctx, x, y, w, h, r) {
+  if (h < 0) { y += h; h = -h; }
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function truncate(s, n) {
+  s = String(s || "").trim() || "(môn)";
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+function drawChart() {
+  const canvas = $("chart");
+  const emptyEl = $("chartEmpty");
+
+  const data = state.rows
+    .map(r => ({ name: r.name, score: parseFloat(r.score), conv: convert(r.score) }))
+    .filter(r => r.conv && !isNaN(r.score));
+
+  if (data.length === 0) {
+    canvas.style.display = "none";
+    emptyEl.style.display = "block";
+    return;
+  }
+  canvas.style.display = "block";
+  emptyEl.style.display = "none";
+
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth || 600;
+  const cssH = 280;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const padL = 32, padR = 14, padT = 18, padB = 50;
+  const plotW = cssW - padL - padR;
+  const plotH = cssH - padT - padB;
+  const MAX = 10;
+
+  // Lưới ngang + nhãn trục tung 0,2,4,6,8,10
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textBaseline = "middle";
+  for (let v = 0; v <= MAX; v += 2) {
+    const y = padT + plotH - (v / MAX) * plotH;
+    ctx.strokeStyle = "rgba(148,163,184,0.18)";
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(cssW - padR, y);
+    ctx.stroke();
+    ctx.fillStyle = "#94a3b8";
+    ctx.textAlign = "right";
+    ctx.fillText(String(v), padL - 6, y);
+  }
+
+  // Cột
+  const n = data.length;
+  const slotW = plotW / n;
+  const barW = Math.min(64, slotW * 0.62);
+
+  data.forEach((d, i) => {
+    const x = padL + slotW * i + (slotW - barW) / 2;
+    const h = (d.score / MAX) * plotH;
+    const y = padT + plotH - h;
+
+    ctx.fillStyle = d.conv.color;
+    roundRect(ctx, x, y, barW, h, 5);
+    ctx.fill();
+
+    // Điểm trên đỉnh cột
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(d.score.toFixed(1), x + barW / 2, y - 3);
+
+    // Điểm chữ ngay dưới điểm số (trong cột nếu đủ cao)
+    ctx.fillStyle = "rgba(15,23,42,0.85)";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textBaseline = "top";
+    if (h > 22) ctx.fillText(d.conv.letter, x + barW / 2, y + 4);
+
+    // Tên môn dưới trục
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "10px Segoe UI, sans-serif";
+    ctx.textBaseline = "top";
+    ctx.fillText(truncate(d.name, 9), x + barW / 2, padT + plotH + 8);
+  });
 }
 
 function renderConvTable() {
@@ -329,18 +591,29 @@ function renderConvTable() {
 function renderAll() {
   renderRows();
   renderResults();
+  renderCumulative();
+  renderTarget();
+  drawChart();
   renderConvTable();
   save();
 }
 
-// Sự kiện
+// Cập nhật phần phụ thuộc bảng mà không vẽ lại bảng (dùng khi đang gõ trong bảng)
+function refreshDerived() {
+  renderResults();
+  renderCumulative();
+  drawChart();
+  save();
+}
+
+// ----- Sự kiện -----
 $("rows").addEventListener("input", (e) => {
   const t = e.target;
   if (t.dataset.i === undefined) return;
   const i = +t.dataset.i, f = t.dataset.f;
   state.rows[i][f] = t.value;
-  renderResults();
-  save();
+  if (f === "score") updateRowGradeCells(t.closest("tr"), t.value);
+  refreshDerived();
 });
 
 $("rows").addEventListener("click", (e) => {
@@ -369,9 +642,28 @@ $("scaleSelect").addEventListener("change", (e) => {
   renderAll();
 });
 
-// Khởi tạo
+// Inputs GPA tích lũy
+$("cumPrevGpa").addEventListener("input", (e) => { state.cumulative.prevGpa = e.target.value; renderCumulative(); save(); });
+$("cumPrevCredits").addEventListener("input", (e) => { state.cumulative.prevCredits = e.target.value; renderCumulative(); save(); });
+
+// Inputs GPA mục tiêu
+$("tgtDesired").addEventListener("input", (e) => { state.target.desired = e.target.value; renderTarget(); save(); });
+$("tgtCurGpa").addEventListener("input", (e) => { state.target.curGpa = e.target.value; renderTarget(); save(); });
+$("tgtCurCredits").addEventListener("input", (e) => { state.target.curCredits = e.target.value; renderTarget(); save(); });
+$("tgtNextCredits").addEventListener("input", (e) => { state.target.nextCredits = e.target.value; renderTarget(); save(); });
+
+// Vẽ lại biểu đồ khi đổi kích thước cửa sổ (giữ nét trên màn hình HiDPI)
+window.addEventListener("resize", drawChart);
+
+// ----- Khởi tạo (tự động khôi phục từ localStorage) -----
 load();
 $("scaleSelect").value = state.scale;
+$("cumPrevGpa").value = state.cumulative.prevGpa;
+$("cumPrevCredits").value = state.cumulative.prevCredits;
+$("tgtDesired").value = state.target.desired;
+$("tgtCurGpa").value = state.target.curGpa;
+$("tgtCurCredits").value = state.target.curCredits;
+$("tgtNextCredits").value = state.target.nextCredits;
 renderAll();
 </script>
 </body>

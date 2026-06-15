@@ -12,8 +12,19 @@ Web app tính điểm trung bình tích lũy (GPA) theo hệ thống đại họ
 - Hỗ trợ 2 thang quy đổi:
   - **Hệ chi tiết 8 mức**: A, B+, B, C+, C, D+, D, F.
   - **Hệ 4 mức** (theo quy chế): A, B, C, D, F.
-- Dữ liệu lưu tự động trên trình duyệt (localStorage).
+- 📊 **Biểu đồ thống kê**: biểu đồ cột vẽ bằng **Canvas**, hiển thị điểm từng môn (màu theo xếp loại), **cập nhật realtime** khi thêm/sửa.
+- 📈 **GPA tích lũy**: nhập GPA hiện tại + tổng tín chỉ đã học → tính GPA tích lũy sau khi cộng học kỳ mới.
+- 🎯 **GPA mục tiêu**: nhập GPA mong muốn, GPA & tín chỉ hiện tại, tín chỉ học kỳ tới → tính GPA cần đạt ở học kỳ tới (báo rõ nếu vượt quá 4.0).
+- 💾 **Lưu dữ liệu** bằng **localStorage**: tự động lưu khi thêm/sửa và tự động khôi phục khi tải lại trang.
 - Giao diện responsive, dùng được trên điện thoại.
+
+## Công thức bổ sung
+
+```
+GPA tích lũy  = (GPA_cũ × tín_chỉ_cũ + GPA_kỳ_mới × tín_chỉ_kỳ_mới) / (tín_chỉ_cũ + tín_chỉ_kỳ_mới)
+
+GPA cần đạt   = (GPA_mục_tiêu × (tín_chỉ_hiện_tại + tín_chỉ_kỳ_tới) − GPA_hiện_tại × tín_chỉ_hiện_tại) / tín_chỉ_kỳ_tới
+```
 
 ## Bảng quy đổi (thang 8 mức)
 
